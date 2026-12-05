@@ -1,0 +1,482 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Subway Sprint - Runner Game</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #101827;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    padding: 15px;
+}
+
+h1 {
+    color: #ffd43b;
+    margin: 10px;
+    font-size: 32px;
+}
+
+#gameContainer {
+    max-width: 900px;
+    margin: 15px auto;
+    position: relative;
+}
+
+canvas {
+    width: 100%;
+    display: block;
+    background: #263b4b;
+    border: 4px solid #ffd43b;
+    border-radius: 12px;
+}
+
+#gameOver {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.82);
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 15px;
+    border-radius: 10px;
+}
+
+#gameOver h2 {
+    color: #ffcc00;
+    font-size: 42px;
+}
+
+button {
+    padding: 12px 25px;
+    border: none;
+    border-radius: 8px;
+    background: #ffd43b;
+    color: #111;
+    font-weight: bold;
+    font-size: 17px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: orange;
+}
+
+.controls {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+    margin: 15px;
+}
+
+.controls button {
+    width: 85px;
+}
+
+p {
+    margin: 10px;
+    color: #d5e1ee;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🚆 SUBWAY SPRINT</h1>
+<p>Run, jump, dodge obstacles and collect coins!</p>
+
+<div id="gameContainer">
+
+<canvas id="game" width="900" height="500"></canvas>
+
+<div id="gameOver">
+    <h2>GAME OVER!</h2>
+    <h3 id="finalScore">Score: 0</h3>
+    <button onclick="restartGame()">PLAY AGAIN</button>
+</div>
+
+</div>
+
+<div class="controls">
+    <button onclick="moveLeft()">⬅ LEFT</button>
+    <button onclick="jump()">⬆ JUMP</button>
+    <button onclick="moveRight()">RIGHT ➡</button>
+</div>
+
+<p>
+    Keyboard: ← → to move | SPACE / ↑ to jump
+</p>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const W = canvas.width;
+const H = canvas.height;
+
+let lanes = [270, 450, 630];
+
+let player = {
+    lane: 1,
+    x: 450,
+    y: 390,
+    jumpTime: 0,
+    size: 34
+};
+
+let obstacles = [];
+let coins = [];
+
+let score = 0;
+let coinCount = 0;
+let speed = 5;
+let frame = 0;
+let gameRunning = true;
+
+function moveLeft() {
+    if (gameRunning && player.lane > 0) {
+        player.lane--;
+    }
+}
+
+function moveRight() {
+    if (gameRunning && player.lane < 2) {
+        player.lane++;
+    }
+}
+
+function jump() {
+    if (gameRunning && player.jumpTime <= 0) {
+        player.jumpTime = 35;
+    }
+}
+
+document.addEventListener("keydown", function(e) {
+
+    if (e.key === "ArrowLeft" || e.key.toLowerCase() === "a") {
+        moveLeft();
+    }
+
+    if (e.key === "ArrowRight" || e.key.toLowerCase() === "d") {
+        moveRight();
+    }
+
+    if (e.code === "Space" || e.key === "ArrowUp") {
+        e.preventDefault();
+        jump();
+    }
+
+    if (!gameRunning && e.key === "Enter") {
+        restartGame();
+    }
+});
+
+// Draw background and railway tracks
+
+function drawBackground() {
+
+    ctx.fillStyle = "#405b65";
+    ctx.fillRect(0, 0, W, H);
+
+    // Side buildings
+    ctx.fillStyle = "#263746";
+    ctx.fillRect(0, 0, 135, H);
+    ctx.fillRect(765, 0, 135, H);
+
+    // Track area
+    ctx.fillStyle = "#68747a";
+    ctx.fillRect(135, 0, 630, H);
+
+    // Railway lines
+    ctx.strokeStyle = "#d6dce0";
+    ctx.lineWidth = 7;
+
+    [165, 375, 585, 735].forEach(x => {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+    });
+
+    // Moving sleepers
+    ctx.fillStyle = "#3c454a";
+
+    for (let y = (frame * speed) % 65 - 65; y < H; y += 65) {
+        ctx.fillRect(140, y, 620, 8);
+    }
+
+    // Lane dividers
+    ctx.strokeStyle = "#b9c3c7";
+    ctx.setLineDash([18, 15]);
+    ctx.lineWidth = 3;
+
+    [345, 555].forEach(x => {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+    });
+
+    ctx.setLineDash([]);
+}
+
+// Draw player
+
+function drawPlayer() {
+
+    player.x = lanes[player.lane];
+
+    let jumpHeight = 0;
+
+    if (player.jumpTime > 0) {
+        jumpHeight = Math.sin(
+            (player.jumpTime / 35) * Math.PI
+        ) * 110;
+
+        player.jumpTime--;
+    }
+
+    let y = player.y - jumpHeight;
+
+    // Shadow
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.beginPath();
+    ctx.ellipse(player.x, player.y + 25, 25, 9, 0, 0,
+        Math.PI * 2);
+    ctx.fill();
+
+    // Head
+    ctx.fillStyle = "#ffcc99";
+    ctx.beginPath();
+    ctx.arc(player.x, y - 36, 17, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Body
+    ctx.fillStyle = "#168cff";
+    ctx.fillRect(player.x - 17, y - 18, 34, 40);
+
+    // Arms
+    ctx.strokeStyle = "#ffcc99";
+    ctx.lineWidth = 8;
+
+    ctx.beginPath();
+    ctx.moveTo(player.x - 12, y - 10);
+    ctx.lineTo(player.x - 28, y + 5);
+    ctx.moveTo(player.x + 12, y - 10);
+    ctx.lineTo(player.x + 28, y + 5);
+    ctx.stroke();
+
+    // Legs
+    ctx.strokeStyle = "#222";
+    ctx.lineWidth = 9;
+
+    ctx.beginPath();
+    ctx.moveTo(player.x - 8, y + 20);
+    ctx.lineTo(player.x - 14, y + 42);
+
+    ctx.moveTo(player.x + 8, y + 20);
+    ctx.lineTo(player.x + 14, y + 42);
+    ctx.stroke();
+}
+
+// Create obstacles
+
+function createObstacle() {
+
+    let lane = Math.floor(Math.random() * 3);
+
+    obstacles.push({
+        lane: lane,
+        y: -50,
+        type: Math.random() > 0.5 ? "barrier" : "train"
+    });
+}
+
+// Create coins
+
+function createCoin() {
+
+    let lane = Math.floor(Math.random() * 3);
+
+    coins.push({
+        lane: lane,
+        y: -30
+    });
+}
+
+// Draw obstacles
+
+function drawObstacles() {
+
+    obstacles.forEach((o, index) => {
+
+        o.y += speed;
+
+        let x = lanes[o.lane];
+
+        if (o.type === "barrier") {
+
+            ctx.fillStyle = "#ff3434";
+            ctx.fillRect(x - 30, o.y, 60, 35);
+
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(x - 22, o.y + 8, 44, 7);
+
+        } else {
+
+            ctx.fillStyle = "#e58b19";
+            ctx.fillRect(x - 48, o.y - 5, 96, 75);
+
+            ctx.fillStyle = "#172b42";
+            ctx.fillRect(x - 32, o.y + 10, 64, 30);
+        }
+
+        // Collision detection
+        let sameLane = o.lane === player.lane;
+        let inRange = o.y + 35 > player.y - 20 &&
+                      o.y < player.y + 35;
+
+        if (sameLane && inRange && player.jumpTime < 12) {
+            endGame();
+        }
+
+        if (o.y > H + 80) {
+            obstacles.splice(index, 1);
+        }
+    });
+}
+
+// Draw coins
+
+function drawCoins() {
+
+    coins.forEach((c, index) => {
+
+        c.y += speed;
+
+        let x = lanes[c.lane];
+
+        ctx.fillStyle = "#ffdf00";
+        ctx.beginPath();
+        ctx.arc(x, c.y, 14, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#ff9900";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Collect coin
+        if (
+            c.lane === player.lane &&
+            Math.abs(c.y - player.y) < 35
+        ) {
+            coinCount++;
+            score += 10;
+            coins.splice(index, 1);
+        }
+
+        if (c.y > H + 30) {
+            coins.splice(index, 1);
+        }
+    });
+}
+
+// Scoreboard
+
+function drawScore() {
+
+    ctx.fillStyle = "#111";
+    ctx.fillRect(15, 15, 240, 85);
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 23px Arial";
+    ctx.fillText("Score: " + score, 30, 48);
+    ctx.fillText("Coins: " + coinCount, 30, 80);
+}
+
+// Game loop
+
+function gameLoop() {
+
+    if (!gameRunning) return;
+
+    frame++;
+
+    ctx.clearRect(0, 0, W, H);
+
+    drawBackground();
+
+    if (frame % 85 === 0) {
+        createObstacle();
+    }
+
+    if (frame % 65 === 0) {
+        createCoin();
+    }
+
+    drawCoins();
+    drawObstacles();
+    drawPlayer();
+
+    score++;
+
+    speed = Math.min(5 + score / 500, 12);
+
+    drawScore();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// Game over
+
+function endGame() {
+
+    gameRunning = false;
+
+    document.getElementById("finalScore").innerText =
+        "Score: " + score + " | Coins: " + coinCount;
+
+    document.getElementById("gameOver").style.display = "flex";
+}
+
+// Restart game
+
+function restartGame() {
+
+    player.lane = 1;
+    player.jumpTime = 0;
+
+    obstacles = [];
+    coins = [];
+
+    score = 0;
+    coinCount = 0;
+    speed = 5;
+    frame = 0;
+
+    gameRunning = true;
+
+    document.getElementById("gameOver").style.display = "none";
+
+    gameLoop();
+}
+
+// Start game
+gameLoop();
+
+</script>
+
+</body>
+</html>
